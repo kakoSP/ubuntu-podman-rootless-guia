@@ -17,6 +17,7 @@ Guia prático para instalar o **Podman v6.2.1** (via binário estático upstream
 ### Identificar as configurações de rede
 
 ```bash
+clear && 
 ls -l /etc/netplan/
 sudo cat /etc/netplan/*.yaml
 ```
@@ -229,6 +230,25 @@ echo "sysctl namespaces: $(sysctl user.max_user_namespaces | awk -F= '{print $2}
 echo "sysctl apparmor: $(sysctl kernel.apparmor_restrict_unprivileged_userns | awk -F= '{print $2}')"
 echo "cgroup controllers: $(cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers)"
 ```
+
+## Passo 9 – Permitir portas abaixo de 1024 para o Podman rootless (opcional)
+
+> **⚠️ Aviso antes de executar:** este comando altera a configuração do kernel do Ubuntu para permitir que usuários não-root abram portas privilegiadas (abaixo de 1024, como a 80 do HTTP). Isso reduz ligeiramente a restrição de segurança do sistema. Use apenas se realmente precisar expor a porta 80 diretamente no host sem usar `sudo`. Se for expor porta 8080 (ou outra acima de 1024) no host e redirecionar para a 80 dentro do container, **pule este passo**.
+
+```bash
+echo "=== 1. Permitindo portas abaixo de 1024 para usuário não root ==="
+printf '%s\n' 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/99-podman-rootless-ports.conf
+sudo sysctl -p /etc/sysctl.d/99-podman-rootless-ports.conf
+
+echo "=== 2. Verificando valor aplicado ==="
+sysctl net.ipv4.ip_unprivileged_port_start
+```
+### O que este comando fez e qual a finalidade
+
+- **O que fez:** criou o arquivo `/etc/sysctl.d/99-podman-rootless-ports.conf` com o valor `net.ipv4.ip_unprivileged_port_start=80` e aplicou imediatamente no kernel via `sysctl -p`.
+- **Finalidade:** permite que o Podman rodando em modo rootless (usuário `siladm`, sem privilégios de administrador) faça bind na porta 80 do host. Sem isso, apenas processos root podem usar portas abaixo de 1024, e o Podman rootless falharia ao tentar mapear `0.0.0.0:80:80`.
+- **Quando usar:** somente se seu `docker-compose` / `podman-compose` precisar expor a porta 80 diretamente no servidor (ex: `ports: - "80:80"`). Se você usa `8080:80` (porta alta no host, porta 80 dentro do container), não é necessário.
+
 # Validação Final – Podman Rootless no Ubuntu 24.04 LTS
 
 Este trecho é uma espécie de "exame de saúde" da instalação. Ele não altera nada no sistema; apenas lê as configurações e mostra na tela se tudo foi configurado corretamente.
